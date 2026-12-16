@@ -9,7 +9,8 @@ el Bluetooth; otro, conectado a su hotspot, elige canciones desde el navegador.
 3. Encender el control remoto y el hotspot.
 4. Escanear el QR con el otro teléfono.
 
-YouTube Music tiene que estar abierto en el teléfono del auto. El servidor solo acepta
+Antes de pasar al mapa, hay que poner una canción con YouTube Music en pantalla: desde
+Android 17, la música que arranca en segundo plano puede quedar muda. El servidor solo acepta
 direcciones locales y pide un código de 6 dígitos.
 
 GitHub Actions compila el APK en cada push a `main` (artefacto `dj-auto`). Cada build se

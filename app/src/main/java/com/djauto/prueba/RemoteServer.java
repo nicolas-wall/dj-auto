@@ -1,12 +1,16 @@
 package com.djauto.prueba;
 
 import android.content.Context;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -151,14 +155,13 @@ final class RemoteServer {
         MediaController c = controller();
         if (c == null) return closed();
         MediaMetadata m = c.getMetadata();
-        PlaybackState s = c.getPlaybackState();
         return new JSONObject()
                 .put("title", m == null ? "" : text(m, MediaMetadata.METADATA_KEY_TITLE))
                 .put("artist", m == null ? "" : text(m, MediaMetadata.METADATA_KEY_ARTIST))
-                .put("playing", s != null && s.getState() == PlaybackState.STATE_PLAYING);
+                .put("playing", playing(c));
     }
 
-    private JSONObject command(String path, Uri uri) throws JSONException {
+    private synchronized JSONObject command(String path, Uri uri) throws JSONException {
         MediaController c = controller();
         if (c == null) return closed();
         MediaController.TransportControls t = c.getTransportControls();
@@ -167,24 +170,61 @@ final class RemoteServer {
                 String list = uri.getQueryParameter("list");
                 String video = uri.getQueryParameter("v");
                 if (!store.contains(list, video)) return error("Esa canción no está en las listas");
+                resume(c);
                 t.playFromUri(Uri.parse("https://music.youtube.com/watch?v=" + video
                         + "&list=" + list), new Bundle());
                 break;
             case "/api/toggle":
-                PlaybackState s = c.getPlaybackState();
-                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) t.pause();
-                else t.play();
+                if (playing(c)) t.pause();
+                else resume(c);
                 break;
             case "/api/next":
+                resume(c);
                 t.skipToNext();
                 break;
             case "/api/prev":
+                resume(c);
                 t.skipToPrevious();
                 break;
             default:
                 return error("Pedido desconocido");
         }
         return new JSONObject().put("ok", true);
+    }
+
+    /**
+     * Resumes paused music before any other command. Since Android 17, playback that starts in
+     * the background is silenced unless it comes from a media key, so play() is not enough.
+     */
+    private void resume(MediaController c) {
+        if (playing(c)) return;
+        if (mediaKeysGoToYouTubeMusic()) {
+            AudioManager audio = context.getSystemService(AudioManager.class);
+            audio.dispatchMediaKeyEvent(
+                    new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
+            audio.dispatchMediaKeyEvent(
+                    new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
+        } else {
+            c.getTransportControls().play();
+        }
+        try {
+            for (int i = 0; i < 25 && !playing(c); i++) Thread.sleep(100);
+            Thread.sleep(300);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Media keys go to the last app that played audio, which may not be YouTube Music. */
+    private boolean mediaKeysGoToYouTubeMusic() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
+        MediaSessionManager manager = context.getSystemService(MediaSessionManager.class);
+        return SessionAccessService.YTM.equals(manager.getMediaKeyEventSessionPackageName());
+    }
+
+    private static boolean playing(MediaController c) {
+        PlaybackState s = c.getPlaybackState();
+        return s != null && s.getState() == PlaybackState.STATE_PLAYING;
     }
 
     private MediaController controller() {

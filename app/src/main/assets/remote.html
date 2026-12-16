@@ -13,7 +13,7 @@
   #tabs button { flex: none; padding: 12px 18px; border-radius: 24px; background: #2b3d66; }
   #tabs button[aria-pressed=true] { background: #fca311; color: #14213d; font-weight: 700; }
   #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .song { padding: 0 0 10px; border-radius: 16px; overflow: hidden; background: #2b3d66; text-align: center; }
+  .song { display: flex; flex-direction: column; padding: 0 0 10px; border-radius: 16px; overflow: hidden; background: #2b3d66; text-align: center; }
   .song img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #3b5080; }
   .song span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 8px 8px 0; font-size: 16px; }
   .song.chosen { outline: 6px solid #fca311; }
