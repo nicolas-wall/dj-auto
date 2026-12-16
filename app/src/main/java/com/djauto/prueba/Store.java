@@ -10,20 +10,12 @@ import org.json.JSONObject;
 import java.security.SecureRandom;
 import java.util.Locale;
 
-/** Saved playlists, access code and on/off switch. Playlists: [{id, name, songs: [{v, t}]}]. */
+/** Saved playlists and access code. Playlists: [{id, name, songs: [{v, t}]}]. */
 final class Store {
     private final SharedPreferences prefs;
 
     Store(Context context) {
         prefs = context.getApplicationContext().getSharedPreferences("djauto", Context.MODE_PRIVATE);
-    }
-
-    boolean enabled() {
-        return prefs.getBoolean("enabled", false);
-    }
-
-    void setEnabled(boolean on) {
-        prefs.edit().putBoolean("enabled", on).apply();
     }
 
     String code() {

@@ -91,11 +91,14 @@ public class MainActivity extends Activity {
             return;
         }
 
-        boolean on = store.enabled();
+        boolean on = RemoteService.serving();
         button(on ? "Apagar control remoto" : "Encender control remoto", () -> {
-            store.setEnabled(!on);
-            SessionAccessService.applySwitch();
-            render();
+            Intent service = new Intent(this, RemoteService.class);
+            if (on) stopService(service);
+            else startForegroundService(service);
+            main.postDelayed(() -> {
+                if (!isDestroyed()) render();
+            }, 500);
         });
         if (on) renderConnection();
 
@@ -129,10 +132,6 @@ public class MainActivity extends Activity {
     }
 
     private void renderConnection() {
-        if (!SessionAccessService.serving()) {
-            text("El control no pudo arrancar. Apagalo y volvé a encenderlo.", 16);
-            return;
-        }
         List<String> addresses = localAddresses();
         if (addresses.isEmpty()) {
             text("Activá \"Compartir internet\" (hotspot) y volvé a esta pantalla.", 16);
