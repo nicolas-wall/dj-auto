@@ -4,7 +4,8 @@ Control remoto de YouTube Music para el auto. Un teléfono Android queda con el 
 el Bluetooth; otro, conectado a su hotspot, elige canciones desde el navegador.
 
 1. En DJ Auto, dar el permiso de acceso a notificaciones. Android lo exige para controlar
-   la reproducción de otra app; las notificaciones no se leen.
+   la reproducción de otra app; las notificaciones no se leen. Permitir también que se muestre
+   sobre otras apps: sin la burbuja visible, Android 17 deja muda la música tras una pausa.
 2. Agregar listas públicas o no listadas: pegar el link, o Compartir > DJ Auto.
 3. Encender el control remoto y el hotspot.
 4. Escanear el QR con el otro teléfono.

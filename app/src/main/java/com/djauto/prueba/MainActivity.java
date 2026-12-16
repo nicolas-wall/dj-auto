@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -88,6 +89,15 @@ public class MainActivity extends Activity {
             text("Falta un permiso para poder controlar YouTube Music.", 18);
             button("Dar permiso", () ->
                     startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            return;
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            text("Falta permitir que DJ Auto se muestre sobre otras apps. Sin eso, Android deja "
+                    + "muda la música después de una pausa.", 18);
+            button("Permitir", () -> startActivity(new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()))));
             return;
         }
 

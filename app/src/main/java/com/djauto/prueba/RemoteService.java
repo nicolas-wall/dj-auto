@@ -7,17 +7,26 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.TextView;
 
 /**
- * Runs the remote control server. Since Android 17, music resumed from the background is silent
- * unless the app giving the order has "while in use" access, which it only gets from a foreground
- * service started with its screen open. So this never restarts by itself.
+ * Runs the remote control server and shows a small badge over the map. The badge is needed:
+ * since Android 17, music resumed while YouTube Music is in the background is silent unless the
+ * app giving the order is visible on screen.
  */
 public class RemoteService extends Service {
     private static final String CHANNEL = "remote";
     private static RemoteServer server;
+
+    private TextView badge;
 
     static boolean serving() {
         return server != null && server.running();
@@ -39,6 +48,7 @@ public class RemoteService extends Service {
         } else {
             startForeground(1, notification);
         }
+        showBadge();
         if (!serving()) {
             server = new RemoteServer(getApplicationContext());
             server.start();
@@ -50,7 +60,34 @@ public class RemoteService extends Service {
     public void onDestroy() {
         if (server != null) server.stop();
         server = null;
+        if (badge != null) getSystemService(WindowManager.class).removeView(badge);
+        badge = null;
         super.onDestroy();
+    }
+
+    private void showBadge() {
+        if (badge != null || !Settings.canDrawOverlays(this)) return;
+        int size = (int) (32 * getResources().getDisplayMetrics().density);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(0xFC, 0xA3, 0x11));
+        TextView view = new TextView(this);
+        view.setText("DJ");
+        view.setTextSize(13);
+        view.setTextColor(Color.BLACK);
+        view.setGravity(Gravity.CENTER);
+        view.setBackground(circle);
+
+        // Touches go through to the map.
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(size, size,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        params.alpha = 0.7f;
+        getSystemService(WindowManager.class).addView(view, params);
+        badge = view;
     }
 
     @Override
