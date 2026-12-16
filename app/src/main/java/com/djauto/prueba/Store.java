@@ -18,6 +18,18 @@ final class Store {
         prefs = context.getApplicationContext().getSharedPreferences("djauto", Context.MODE_PRIVATE);
     }
 
+    String carAddress() {
+        return prefs.getString("carAddress", null);
+    }
+
+    String carName() {
+        return prefs.getString("carName", null);
+    }
+
+    void setCar(String address, String name) {
+        prefs.edit().putString("carAddress", address).putString("carName", name).apply();
+    }
+
     String code() {
         synchronized (Store.class) {
             String code = prefs.getString("code", null);

@@ -9,6 +9,7 @@ el Bluetooth; otro, conectado a su hotspot, elige canciones desde el navegador.
 2. Agregar listas públicas o no listadas: pegar el link, o Compartir > DJ Auto.
 3. Encender el control remoto y el hotspot.
 4. Escanear el QR con el otro teléfono.
+5. Opcional: elegir el Bluetooth del auto para que el control se encienda y apague solo.
 
 Antes de pasar al mapa, hay que poner una canción con YouTube Music en pantalla: desde
 Android 17, la música que arranca en segundo plano puede quedar muda. El servidor solo acepta

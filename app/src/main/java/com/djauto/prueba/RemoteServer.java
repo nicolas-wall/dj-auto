@@ -1,12 +1,17 @@
 package com.djauto.prueba;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ResolveInfo;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -159,7 +164,11 @@ final class RemoteServer {
 
     private synchronized JSONObject command(String path, Uri uri) throws JSONException {
         MediaController c = controller();
-        if (c == null) return closed();
+        if (c == null) {
+            c = wake();
+            if (c == null) return closed();
+            if (path.equals("/api/toggle")) return new JSONObject().put("ok", true);
+        }
         MediaController.TransportControls t = c.getTransportControls();
         switch (path) {
             case "/api/play":
@@ -188,6 +197,31 @@ final class RemoteServer {
     private static boolean playing(MediaController c) {
         PlaybackState s = c.getPlaybackState();
         return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+    }
+
+    /** Starts YouTube Music the way a headset button does, and waits for it to start playing. */
+    private MediaController wake() {
+        Intent button = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(SessionAccessService.YTM);
+        for (ResolveInfo info : context.getPackageManager().queryBroadcastReceivers(button, 0)) {
+            button.setComponent(new ComponentName(info.activityInfo.packageName, info.activityInfo.name));
+            long now = SystemClock.uptimeMillis();
+            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                context.sendBroadcast(new Intent(button).putExtra(Intent.EXTRA_KEY_EVENT,
+                        new KeyEvent(now, now, action, KeyEvent.KEYCODE_MEDIA_PLAY, 0)));
+            }
+            break;
+        }
+        MediaController c = null;
+        try {
+            for (int i = 0; i < 40; i++) {
+                Thread.sleep(200);
+                c = controller();
+                if (c != null && playing(c)) break;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return c;
     }
 
     private MediaController controller() {

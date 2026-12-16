@@ -1,11 +1,18 @@
 package com.djauto.prueba;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -122,6 +129,10 @@ public class MainActivity extends Activity {
             }
         });
 
+        String car = store.carName();
+        button(car == null ? "Encender solo al conectarse al auto"
+                : "Se enciende con: " + car + " (cambiar)", this::chooseCar);
+
         text("Listas", 20);
         JSONArray lists = store.lists();
         for (int i = 0; i < lists.length(); i++) {
@@ -158,6 +169,52 @@ public class MainActivity extends Activity {
             text(url, 16);
         }
         text("Código: " + store.code(), 16);
+    }
+
+    private void chooseCar() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1);
+            return;
+        }
+        showPairedDevices();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            showPairedDevices();
+        } else {
+            toast("Sin ese permiso no puedo detectar el auto");
+        }
+    }
+
+    @SuppressLint("MissingPermission") // Both callers check it first.
+    private void showPairedDevices() {
+        BluetoothManager manager = getSystemService(BluetoothManager.class);
+        if (manager == null || manager.getAdapter() == null || !manager.getAdapter().isEnabled()) {
+            toast("Prendé el Bluetooth y probá de nuevo");
+            return;
+        }
+        List<BluetoothDevice> devices = new ArrayList<>(manager.getAdapter().getBondedDevices());
+        String[] names = new String[devices.size()];
+        for (int i = 0; i < names.length; i++) {
+            String name = devices.get(i).getName();
+            names[i] = name == null ? devices.get(i).getAddress() : name;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("¿Cuál es tu auto?")
+                .setItems(names, (dialog, i) -> {
+                    store.setCar(devices.get(i).getAddress(), names[i]);
+                    render();
+                })
+                .setNeutralButton("Ninguno", (dialog, i) -> {
+                    store.setCar(null, null);
+                    render();
+                })
+                .show();
     }
 
     private boolean hasAccess() {
