@@ -67,7 +67,7 @@ public class RemoteService extends Service {
 
     private void showBadge() {
         if (badge != null || !Settings.canDrawOverlays(this)) return;
-        int size = (int) (32 * getResources().getDisplayMetrics().density);
+        int size = (int) (44 * getResources().getDisplayMetrics().density);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(Color.rgb(0xFC, 0xA3, 0x11));
@@ -77,12 +77,13 @@ public class RemoteService extends Service {
         view.setTextColor(Color.BLACK);
         view.setGravity(Gravity.CENTER);
         view.setBackground(circle);
+        view.setContentDescription("Abrir DJ Auto");
+        view.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
 
-        // Touches go through to the map.
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(size, size,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
         params.alpha = 0.7f;
