@@ -1,193 +1,259 @@
 package com.djauto.prueba;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ComponentName;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.media.MediaMetadata;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
-import android.net.Uri;
-import android.os.Build;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final String YTM = "com.google.android.apps.youtube.music";
-    private static final long DELAY_MS = 10_000;
-    private static final long CHECK_MS = 6_000;
-
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Store store;
     private LinearLayout root;
-    private TextView log;
-    private EditText search;
-    private EditText link;
-
-    private interface Command {
-        void run(MediaController controller);
-    }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        store = new Store(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        int pad = dp(16);
         root.setPadding(pad, pad, pad, pad);
-
-        button("1. Dar permiso", () ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        button("2. Ver estado de YouTube Music", this::showStatus);
-        button("Pausa / seguir", () -> send("Pausa/seguir", 0, c -> {
-            PlaybackState s = c.getPlaybackState();
-            if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
-                c.getTransportControls().pause();
-            } else {
-                c.getTransportControls().play();
-            }
-        }));
-        button("Siguiente", () ->
-                send("Siguiente", 0, c -> c.getTransportControls().skipToNext()));
-
-        search = field("Canción a buscar", "La vaca Lola");
-        button("3. Prueba A: buscar (en 10 segundos)", () -> {
-            String text = search.getText().toString().trim();
-            if (text.isEmpty()) {
-                write("Escribí una canción primero.");
-                return;
-            }
-            send("Prueba A [" + text + "]", DELAY_MS,
-                    c -> c.getTransportControls().playFromSearch(text, new Bundle()));
-        });
-
-        link = field("Link de la canción (Compartir > Copiar link)", "");
-        button("4. Prueba B: abrir link (en 10 segundos)", () -> {
-            String text = link.getText().toString().trim();
-            if (!text.startsWith("https://")) {
-                write("Pegá primero un link de YouTube Music.");
-                return;
-            }
-            send("Prueba B [" + text + "]", DELAY_MS,
-                    c -> c.getTransportControls().playFromUri(Uri.parse(text), new Bundle()));
-        });
-
-        button("Copiar resultados", () -> {
-            getSystemService(ClipboardManager.class)
-                    .setPrimaryClip(ClipData.newPlainText("DJ Auto", log.getText()));
-            write("Resultados copiados.");
-        });
-
-        log = new TextView(this);
-        log.setTextIsSelectable(true);
-        root.addView(log);
-
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
-        write("DJ Auto 0.1, Android " + Build.VERSION.RELEASE + ", "
-                + Build.MANUFACTURER + " " + Build.MODEL);
+        if (state == null) receive(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        render();
     }
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacksAndMessages(null);
+        network.shutdown();
         super.onDestroy();
     }
 
-    private void button(String text, Runnable action) {
+    private void receive(Intent intent) {
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text != null) addList(text);
+    }
+
+    private void render() {
+        root.removeAllViews();
+        if (!hasAccess()) {
+            text("Falta un permiso para poder controlar YouTube Music.", 18);
+            button("Dar permiso", () ->
+                    startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            return;
+        }
+
+        boolean on = store.enabled();
+        button(on ? "Apagar control remoto" : "Encender control remoto", () -> {
+            store.setEnabled(!on);
+            SessionAccessService.applySwitch();
+            render();
+        });
+        if (on) renderConnection();
+
+        button("Abrir YouTube Music", () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setPackage(SessionAccessService.YTM)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException e) {
+                toast("YouTube Music no está instalado");
+            }
+        });
+
+        text("Listas", 20);
+        JSONArray lists = store.lists();
+        for (int i = 0; i < lists.length(); i++) {
+            JSONObject list = lists.optJSONObject(i);
+            String name = list.optString("name");
+            button("Quitar " + name + " (" + list.optJSONArray("songs").length() + ")", () -> {
+                store.remove(list.optString("id"));
+                render();
+            });
+        }
+        if (lists.length() > 0) button("Actualizar listas", this::refresh);
+
+        EditText link = new EditText(this);
+        link.setHint("Link de una lista de YouTube Music");
+        link.setSingleLine(true);
+        root.addView(link);
+        button("Agregar lista", () -> addList(link.getText().toString()));
+    }
+
+    private void renderConnection() {
+        if (!SessionAccessService.serving()) {
+            text("El control no pudo arrancar. Apagalo y volvé a encenderlo.", 16);
+            return;
+        }
+        List<String> addresses = localAddresses();
+        if (addresses.isEmpty()) {
+            text("Activá \"Compartir internet\" (hotspot) y volvé a esta pantalla.", 16);
+            return;
+        }
+        text("Conectá el otro teléfono al hotspot de este y escaneá el código con su cámara.", 16);
+        for (String address : addresses) {
+            String url = "http://" + address + ":" + RemoteServer.PORT + "/";
+            ImageView qr = new ImageView(this);
+            qr.setImageBitmap(qr(url + "#" + store.code()));
+            qr.setContentDescription("Código QR para " + url);
+            root.addView(qr, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(240)));
+            text(url, 16);
+        }
+        text("Código: " + store.code(), 16);
+    }
+
+    private boolean hasAccess() {
+        try {
+            SessionAccessService.youTubeMusic(this);
+            return true;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    private void addList(String text) {
+        String id = Playlists.idFrom(text);
+        if (id == null) {
+            toast("Ese link no es de una lista");
+            return;
+        }
+        toast("Cargando lista...");
+        load(Collections.singletonList(id));
+    }
+
+    private void refresh() {
+        List<String> ids = new ArrayList<>();
+        JSONArray lists = store.lists();
+        for (int i = 0; i < lists.length(); i++) ids.add(lists.optJSONObject(i).optString("id"));
+        toast("Actualizando...");
+        load(ids);
+    }
+
+    private void load(List<String> ids) {
+        network.execute(() -> {
+            int failed = 0;
+            for (String id : ids) {
+                try {
+                    store.put(Playlists.fetch(id));
+                } catch (IOException | JSONException | RuntimeException e) {
+                    failed++;
+                }
+            }
+            int errors = failed;
+            main.post(() -> {
+                if (isDestroyed()) return;
+                toast(errors == 0 ? "Listo" : "No pude leer " + errors
+                        + " lista(s). Revisá la conexión y que no sean privadas.");
+                render();
+            });
+        });
+    }
+
+    /** Private IPv4 addresses, hotspot or Wi-Fi; mobile data and VPN interfaces are skipped. */
+    private static List<String> localAddresses() {
+        List<String> found = new ArrayList<>();
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || !n.getName().matches("(wlan|ap|swlan|softap|wifi).*")) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                        found.add(a.getHostAddress());
+                    }
+                }
+            }
+        } catch (SocketException e) {
+            return found;
+        }
+        return found;
+    }
+
+    private static Bitmap qr(String content) {
+        int size = 480;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565);
+        try {
+            BitMatrix bits = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size);
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    bitmap.setPixel(x, y, bits.get(x, y) ? Color.BLACK : Color.WHITE);
+                }
+            }
+        } catch (WriterException e) {
+            throw new IllegalStateException(e);
+        }
+        return bitmap;
+    }
+
+    private void text(String value, int size) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+        view.setPadding(0, dp(8), 0, dp(8));
+        root.addView(view);
+    }
+
+    private void button(String label, Runnable action) {
         Button b = new Button(this);
-        b.setText(text);
+        b.setText(label);
         b.setAllCaps(false);
         b.setOnClickListener(v -> action.run());
         root.addView(b);
     }
 
-    private EditText field(String hint, String value) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setText(value);
-        e.setSingleLine(true);
-        root.addView(e);
-        return e;
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    /** Returns YouTube Music's media session, or null after logging why there is none. */
-    private MediaController findController() {
-        try {
-            MediaSessionManager manager = getSystemService(MediaSessionManager.class);
-            for (MediaController c : manager.getActiveSessions(
-                    new ComponentName(this, SessionAccessService.class))) {
-                if (YTM.equals(c.getPackageName())) return c;
-            }
-            write("No encuentro YouTube Music. Poné una canción ahí y volvé a probar.");
-        } catch (SecurityException e) {
-            write("Falta el permiso: tocá el botón 1.");
-        }
-        return null;
-    }
-
-    private void showStatus() {
-        MediaController c = findController();
-        if (c == null) return;
-        PlaybackState s = c.getPlaybackState();
-        long actions = s == null ? 0 : s.getActions();
-        write("Suena: " + nowPlaying(c)
-                + "\n  Declara buscar: " + yesNo(actions & PlaybackState.ACTION_PLAY_FROM_SEARCH)
-                + "\n  Declara abrir link: " + yesNo(actions & PlaybackState.ACTION_PLAY_FROM_URI)
-                + "\n  Acciones: " + actions);
-    }
-
-    private void send(String name, long delay, Command command) {
-        if (findController() == null) return;
-        if (delay > 0) write(name + ": abrí Maps ahora, se manda en " + delay / 1000 + " s.");
-        handler.postDelayed(() -> {
-            // Look the session up again: it may have changed during the delay.
-            MediaController c = findController();
-            if (c == null) return;
-            String before = nowPlaying(c);
-            try {
-                command.run(c);
-            } catch (RuntimeException e) {
-                write(name + ": error " + e);
-                return;
-            }
-            write(name + ": orden enviada.");
-            handler.postDelayed(() -> {
-                MediaController after = findController();
-                if (after == null) return;
-                write(name + "\n  Antes: " + before + "\n  Después: " + nowPlaying(after));
-            }, CHECK_MS);
-        }, delay);
-    }
-
-    private static String nowPlaying(MediaController c) {
-        MediaMetadata m = c.getMetadata();
-        PlaybackState s = c.getPlaybackState();
-        String song = m == null ? "(sin datos)"
-                : m.getString(MediaMetadata.METADATA_KEY_TITLE) + " - "
-                + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        return song + " [estado " + (s == null ? "?" : s.getState()) + "]";
-    }
-
-    private static String yesNo(long flag) {
-        return flag != 0 ? "sí" : "no";
-    }
-
-    private void write(String text) {
-        String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
-        log.append("\n" + time + " " + text + "\n");
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
     }
 }

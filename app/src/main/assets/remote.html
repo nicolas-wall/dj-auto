@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Auto</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 12px 12px 190px; background: #14213d; color: #fff; font: 18px system-ui, sans-serif; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  #tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; }
+  #tabs button { flex: none; padding: 12px 18px; border-radius: 24px; background: #2b3d66; }
+  #tabs button[aria-pressed=true] { background: #fca311; color: #14213d; font-weight: 700; }
+  #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .song { padding: 0 0 10px; border-radius: 16px; overflow: hidden; background: #2b3d66; text-align: center; }
+  .song img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #3b5080; }
+  .song span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 8px 8px 0; font-size: 16px; }
+  .song.chosen { outline: 6px solid #fca311; }
+  footer { position: fixed; inset: auto 0 0; padding: 10px 12px 16px; background: #0b1428; text-align: center; }
+  #now { min-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #controls { display: flex; justify-content: center; gap: 20px; margin-top: 8px; }
+  #controls button { width: 84px; height: 84px; border-radius: 50%; background: #2b3d66; }
+  #controls #toggle { background: #fca311; color: #14213d; }
+  svg { width: 40px; height: 40px; fill: currentColor; vertical-align: middle; }
+  #login { max-width: 320px; margin: 20vh auto 0; text-align: center; }
+  #login input { width: 100%; padding: 14px; font-size: 28px; text-align: center; border: 0; border-radius: 12px; }
+  #login button { width: 100%; margin-top: 12px; padding: 16px; border-radius: 12px; background: #fca311; color: #14213d; }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <p><label for="code">Código que muestra DJ Auto</label></p>
+  <input id="code" inputmode="numeric" maxlength="6" autocomplete="off">
+  <button>Entrar</button>
+</form>
+<main id="app" hidden>
+  <div id="tabs"></div>
+  <div id="songs"></div>
+  <footer>
+    <div id="now" aria-live="polite"></div>
+    <div id="controls">
+      <button data-do="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button data-do="toggle" id="toggle" aria-label="Pausa o seguir"><svg viewBox="0 0 24 24"><path id="icon" d="M7 4v16l13-8z"/></svg></button>
+      <button data-do="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </div>
+  </footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let code = location.hash.slice(1) || localStorage.code || '';
+let lists = [], tab = 0, chosen = '', timer, messageUntil = 0;
+history.replaceState(null, '', '/');
+
+async function api(path, method = 'GET') {
+  const r = await fetch('/api/' + path, { method, headers: { 'X-Code': code }, signal: AbortSignal.timeout(6000) });
+  if (r.status === 401) { login(); throw new Error('code'); }
+  return r.json();
+}
+function login() {
+  clearInterval(timer);
+  $('app').hidden = true;
+  $('login').hidden = false;
+}
+function say(text) { messageUntil = Date.now() + 4000; $('now').textContent = text; }
+
+async function start() {
+  try { lists = await api('lists'); }
+  catch (e) {
+    if (e.message !== 'code') { $('app').hidden = false; say('Sin conexión con el teléfono del auto'); setTimeout(start, 3000); }
+    return;
+  }
+  localStorage.code = code;
+  $('login').hidden = true;
+  $('app').hidden = false;
+  draw();
+  clearInterval(timer);
+  timer = setInterval(update, 2500);
+  update();
+}
+function draw() {
+  const names = lists.length > 1 ? ['Todas', ...lists.map(l => l.name)] : [];
+  $('tabs').replaceChildren(...names.map((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.setAttribute('aria-pressed', i === tab);
+    b.onclick = () => { tab = i; draw(); scrollTo(0, 0); };
+    return b;
+  }));
+  const seen = new Set(), cards = [];
+  for (const list of tab ? [lists[tab - 1]] : lists) for (const song of list.songs) {
+    if (seen.has(song.v)) continue;
+    seen.add(song.v);
+    const b = document.createElement('button'), img = new Image(), label = document.createElement('span');
+    b.className = 'song' + (song.v === chosen ? ' chosen' : '');
+    img.loading = 'lazy';
+    img.alt = '';
+    img.src = 'https://i.ytimg.com/vi/' + song.v + '/mqdefault.jpg';
+    label.textContent = song.t;
+    b.append(img, label);
+    b.onclick = () => {
+      chosen = song.v;
+      document.querySelectorAll('.chosen').forEach(e => e.classList.remove('chosen'));
+      b.classList.add('chosen');
+      say('Poniendo ' + song.t + '...');
+      run('play?list=' + list.id + '&v=' + song.v);
+    };
+    cards.push(b);
+  }
+  $('songs').replaceChildren(...cards);
+  if (!cards.length) $('songs').textContent = 'Todavía no hay listas en DJ Auto.';
+}
+async function run(path) {
+  try {
+    const r = await api(path, 'POST');
+    if (r.error) say(r.error);
+  } catch (e) { if (e.message !== 'code') say('Sin conexión con el teléfono del auto'); }
+  setTimeout(update, 600);
+}
+async function update() {
+  if (document.hidden) return;
+  let text;
+  try {
+    const s = await api('state');
+    text = s.error || [s.title, s.artist].filter(Boolean).join(' - ');
+    $('icon').setAttribute('d', s.playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z');
+  } catch (e) {
+    if (e.message === 'code') return;
+    text = 'Sin conexión con el teléfono del auto';
+  }
+  if (Date.now() > messageUntil) $('now').textContent = text;
+}
+document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => run(b.dataset.do));
+$('login').onsubmit = e => { e.preventDefault(); code = $('code').value.trim(); start(); };
+code ? start() : login();
+</script>
+</body>
+</html>

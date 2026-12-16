@@ -1,9 +1,16 @@
 # DJ Auto
 
-Prueba mínima: comprobar si una app de Android puede pedirle una canción puntual a
-YouTube Music mientras Maps está en pantalla.
+Control remoto de YouTube Music para el auto. Un teléfono Android queda con el mapa y
+el Bluetooth; otro, conectado a su hotspot, elige canciones desde el navegador.
 
-La app usa el acceso a notificaciones solo porque Android lo exige para controlar
-la reproducción de otra app. No lee notificaciones ni tiene permiso de internet.
+1. En DJ Auto, dar el permiso de acceso a notificaciones. Android lo exige para controlar
+   la reproducción de otra app; las notificaciones no se leen.
+2. Agregar listas públicas o no listadas: pegar el link, o Compartir > DJ Auto.
+3. Encender el control remoto y el hotspot.
+4. Escanear el QR con el otro teléfono.
 
-GitHub Actions compila el APK en cada push a `main` (artefacto `dj-auto`).
+YouTube Music tiene que estar abierto en el teléfono del auto. El servidor solo acepta
+direcciones locales y pide un código de 6 dígitos.
+
+GitHub Actions compila el APK en cada push a `main` (artefacto `dj-auto`). Cada build se
+firma con una clave distinta: para actualizar hay que desinstalar la versión anterior.
