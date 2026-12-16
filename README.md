@@ -15,5 +15,5 @@ Antes de pasar al mapa, hay que poner una canción con YouTube Music en pantalla
 Android 17, la música que arranca en segundo plano puede quedar muda. El servidor solo acepta
 direcciones locales y pide un código de 6 dígitos.
 
-GitHub Actions compila el APK en cada push a `main` (artefacto `dj-auto`). Cada build se
-firma con una clave distinta: para actualizar hay que desinstalar la versión anterior.
+GitHub Actions compila el APK en cada push a `main` (artefacto `dj-auto`) y lo firma con los
+secretos `KEYSTORE_B64` y `KEYSTORE_PASSWORD`, así las versiones nuevas se instalan encima.

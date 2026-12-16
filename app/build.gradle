@@ -1,5 +1,7 @@
 plugins { id "com.android.application" }
 
+def keystorePath = System.getenv("KEYSTORE_PATH")
+
 android {
     namespace "com.djauto.prueba"
     compileSdk 34
@@ -9,6 +11,18 @@ android {
         targetSdk 34
         versionCode 8
         versionName "1.6"
+    }
+    signingConfigs {
+        // A stable key lets new builds update the installed app.
+        if (keystorePath) {
+            debug {
+                storeFile file(keystorePath)
+                storeType "PKCS12"
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "djauto"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
