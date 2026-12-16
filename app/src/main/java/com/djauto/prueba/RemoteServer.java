@@ -9,6 +9,7 @@ import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 
@@ -200,11 +201,14 @@ final class RemoteServer {
         if (playing(c)) return;
         if (mediaKeysGoToYouTubeMusic()) {
             AudioManager audio = context.getSystemService(AudioManager.class);
-            audio.dispatchMediaKeyEvent(
-                    new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
-            audio.dispatchMediaKeyEvent(
-                    new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
+            long now = SystemClock.uptimeMillis();
+            audio.dispatchMediaKeyEvent(new KeyEvent(
+                    now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+            audio.dispatchMediaKeyEvent(new KeyEvent(
+                    now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+            Log.i("DJAuto", "resume: media key");
         } else {
+            Log.i("DJAuto", "resume: play()");
             c.getTransportControls().play();
         }
         try {
